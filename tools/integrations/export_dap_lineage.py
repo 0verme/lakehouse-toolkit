@@ -89,6 +89,10 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="PATH",
         help="optional lineage environment-scope YAML used to resolve DWS profile",
     )
+    defaults = DAPLineageCapacityLimits()
+    parser.add_argument("--max-nodes", type=int, default=defaults.max_nodes)
+    parser.add_argument("--max-edges", type=int, default=defaults.max_edges)
+    parser.add_argument("--max-body-bytes", type=int, default=defaults.max_payload_bytes)
     output = parser.add_mutually_exclusive_group(required=True)
     output.add_argument(
         "--output",
@@ -272,7 +276,7 @@ def cli(argv: list[str] | None = None) -> int:
             reader=store,
             environment=args.environment,
             source_profile=args.source_profile,
-            limits=DAPLineageCapacityLimits(),
+            limits=DAPLineageCapacityLimits(args.max_nodes, args.max_edges, args.max_body_bytes),
         )
         _print_summary(exported.preflight)
         if not exported.preflight.ready:

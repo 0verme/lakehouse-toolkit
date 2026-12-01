@@ -115,6 +115,11 @@ class DAPLineageContractAdapterTests(unittest.TestCase):
             task_nodes[0]["attributes"]["programKey"],
             business_row("DWF.A", "DWM.B").program_key,
         )
+        fact, = [edge for edge in edges if edge["type"] == "business_fact_v1"]
+        self.assertEqual(fact["externalId"], business_row("DWF.A", "DWM.B").business_edge_key)
+        self.assertEqual(fact["evidence"]["sourceRecordId"], task_nodes[0]["externalId"])
+        self.assertEqual(fact["confidence"], "unknown")
+        edges = [edge for edge in edges if edge["type"] != "business_fact_v1"]
         self.assertEqual(len(edges), 2)
         self.assertEqual(
             {(edge["type"], edge["sourceId"], edge["targetId"]) for edge in edges},
@@ -160,14 +165,14 @@ class DAPLineageContractAdapterTests(unittest.TestCase):
         assert isinstance(edges, list)
         self.assertEqual(sum(node["type"] == "task" for node in nodes), 1)
         self.assertEqual(sum(node["type"] == "table" for node in nodes), 4)
-        self.assertEqual(len(edges), 4)
+        self.assertEqual(len(edges), 7)
         task_id = next(node["externalId"] for node in nodes if node["type"] == "task")
         self.assertEqual(
             sum(edge["targetId"] == task_id for edge in edges),
             3,
         )
         shared_id = "table:DEV214:DWM.SHARED"
-        shared_output_edges = [edge for edge in edges if edge["targetId"] == shared_id]
+        shared_output_edges = [edge for edge in edges if edge["targetId"] == shared_id and edge["type"] == "task_to_table"]
         self.assertEqual(len(shared_output_edges), 1)
         self.assertEqual(
             shared_output_edges[0]["diagnostics"][0]["businessFactCount"], 3
@@ -188,7 +193,7 @@ class DAPLineageContractAdapterTests(unittest.TestCase):
         assert isinstance(nodes, list)
         assert isinstance(edges, list)
 
-        self.assertEqual(len(edges), 3)
+        self.assertEqual(len(edges), 5)
         input_edges = [edge for edge in edges if edge["type"] == "table_to_task"]
         output_edges = [edge for edge in edges if edge["type"] == "task_to_table"]
         self.assertEqual(len(input_edges), 1)
@@ -210,11 +215,11 @@ class DAPLineageContractAdapterTests(unittest.TestCase):
         )
         self.assertTrue(preflight.ready, preflight.errors)
         self.assertEqual(preflight.business_edges, 2)
-        self.assertEqual(preflight.raw_projected_edges, 4)
-        self.assertEqual(preflight.semantic_dap_edges, 3)
-        self.assertEqual(preflight.dap_edges, 3)
+        self.assertEqual(preflight.raw_projected_edges, 6)
+        self.assertEqual(preflight.semantic_dap_edges, 5)
+        self.assertEqual(preflight.dap_edges, 5)
         self.assertEqual(preflight.deduplicated_edges, 1)
-        self.assertEqual(preflight.dedup_reduction_pct, 25.0)
+        self.assertAlmostEqual(preflight.dedup_reduction_pct, 100 / 6)
 
     def test_multiple_tasks_preserve_independent_semantic_edges(self) -> None:
         rows = (
@@ -227,10 +232,10 @@ class DAPLineageContractAdapterTests(unittest.TestCase):
         assert isinstance(nodes, list)
         assert isinstance(edges, list)
         self.assertEqual(sum(node["type"] == "task" for node in nodes), 2)
-        self.assertEqual(len(edges), 4)
+        self.assertEqual(len(edges), 6)
         self.assertEqual(sum(edge["type"] == "table_to_task" for edge in edges), 2)
         self.assertEqual(sum(edge["type"] == "task_to_table" for edge in edges), 2)
-        self.assertEqual(len({edge["externalId"] for edge in edges}), 4)
+        self.assertEqual(len({edge["externalId"] for edge in edges}), 6)
 
     def test_same_table_can_be_reused_by_multiple_programs(self) -> None:
         rows = (
@@ -245,7 +250,7 @@ class DAPLineageContractAdapterTests(unittest.TestCase):
         self.assertEqual(sum(node["type"] == "task" for node in nodes), 2)
         self.assertEqual(sum(node["type"] == "table" for node in nodes), 3)
         self.assertEqual(
-            sum(edge["targetId"] == "table:DEV214:DWM.SHARED" for edge in edges),
+            sum(edge["targetId"] == "table:DEV214:DWM.SHARED" and edge["type"] == "task_to_table" for edge in edges),
             2,
         )
 
@@ -308,7 +313,7 @@ class DAPLineageContractAdapterTests(unittest.TestCase):
     def test_duplicate_canonical_business_edge_is_deduplicated(self) -> None:
         row = business_row("DWF.A", "DWM.B")
         contract = make_contract(row, row)
-        self.assertEqual(len(contract["edges"]), 2)
+        self.assertEqual(len(contract["edges"]), 3)
         self.assertTrue(
             all(
                 edge["diagnostics"][0]["businessFactCount"] == 1
@@ -376,7 +381,7 @@ class DAPLineageContractAdapterTests(unittest.TestCase):
         self.assertNotIn("secret", serialized)
         self.assertNotIn("token=", serialized)
         self.assertNotIn("credential", serialized)
-        self.assertNotIn(row.business_edge_key, serialized)
+        self.assertIn(row.business_edge_key, serialized)
         self.assertNotIn('"evidence_json"', serialized)
         self.assertIn("collapseDepthMin", serialized)
         self.assertIn("collapseDepthMax", serialized)
@@ -444,9 +449,9 @@ class DAPLineageContractAdapterTests(unittest.TestCase):
         )
         self.assertFalse(preflight.ready)
         self.assertEqual(preflight.total_nodes, 3)
-        self.assertEqual(preflight.dap_edges, 2)
-        self.assertEqual(preflight.semantic_dap_edges, 2)
-        self.assertEqual(preflight.raw_projected_edges, 2)
+        self.assertEqual(preflight.dap_edges, 3)
+        self.assertEqual(preflight.semantic_dap_edges, 3)
+        self.assertEqual(preflight.raw_projected_edges, 3)
         self.assertGreater(preflight.payload_bytes, 1)
         self.assertTrue(
             any("node capacity exceeded" in error for error in preflight.errors)
@@ -461,6 +466,16 @@ class DAPLineageContractAdapterTests(unittest.TestCase):
             preflight.payload_bytes,
             len(serialize_dap_lineage_contract(contract).encode("utf-8")),
         )
+
+    def test_default_node_capacity_boundaries(self):
+        contract = make_contract()
+        for count in (10_000, 10_001, 30_000, 30_001):
+            with self.subTest(count=count):
+                contract["nodes"] = [dict(externalId=str(i), type="table", name=str(i)) for i in range(count)]
+                report = preflight_dap_lineage_contract(
+                    contract, environment=ENVIRONMENT, source_profile=SOURCE_PROFILE, toolkit_batch_id=BATCH_ID,
+                )
+                self.assertEqual(report.ready, count <= 30_000)
 
     def test_capacity_limits_reject_invalid_values(self) -> None:
         with self.assertRaises(ValueError):
