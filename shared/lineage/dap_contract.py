@@ -25,16 +25,15 @@ from .materialization_dws import (
 )
 
 DAP_LINEAGE_CONTRACT_VERSION = "1.0"
-DAP_LINEAGE_ADAPTER_VERSION = "dap-lineage-adapter-v1"
+DAP_LINEAGE_ADAPTER_VERSION = "dap-lineage-adapter-v2"
 DAP_LINEAGE_SOURCE_TYPE = "lakehouse-toolkit"
 DAP_LINEAGE_COLLECTOR_NAME = "lakehouse-toolkit-dap-lineage"
 
-# Audited from DAP's public backend/app/contracts/metadata_ingestion.py on
-# 2026-09-30 (DAP main 927c403511f4774e3260fa99b044358be5c1b299).
+# Default DAP ingestion limits at b6a8842 (deployment overrides may be lower).
 # These are compatibility preflight defaults, not toolkit business rules.
-DAP_V1_MAX_LINEAGE_NODES = 10_000
-DAP_V1_MAX_LINEAGE_EDGES = 20_000
-DAP_V1_MAX_METADATA_BODY_BYTES = 8 * 1024 * 1024
+DAP_V1_MAX_LINEAGE_NODES = 30_000
+DAP_V1_MAX_LINEAGE_EDGES = 75_000
+DAP_V1_MAX_METADATA_BODY_BYTES = 96 * 1024 * 1024
 
 DAP_V1_MAX_EXTERNAL_ID_LENGTH = 256
 DAP_V1_MAX_QUALIFIED_NAME_LENGTH = 512
@@ -166,7 +165,7 @@ def _external_id(kind: str, *parts: str) -> str:
     readable = ":".join((kind, *(_encoded_identity_part(part) for part in parts)))
     if len(readable) <= DAP_V1_MAX_EXTERNAL_ID_LENGTH:
         return readable
-    identity = _canonical_json([DAP_LINEAGE_ADAPTER_VERSION, kind, *parts])
+    identity = _canonical_json(["dap-lineage-adapter-v1", kind, *parts])
     digest = hashlib.sha256(identity.encode("utf-8")).hexdigest()
     return f"{kind}:sha256:{digest}"
 
@@ -335,6 +334,7 @@ def build_dap_lineage_contract(
     task_names: dict[str, str] = {}
     task_program_keys: dict[str, str] = {}
     semantic_edge_rows: dict[tuple[str, ...], list[DWSBusinessEdgeRow]] = {}
+    edges: list[dict[str, object]] = []
     for row in sorted(unique_rows.values(), key=lambda item: item.business_edge_key):
         source_table, target_table, task_name, task_key = _validate_row(
             row,
@@ -355,6 +355,15 @@ def build_dap_lineage_contract(
         previous_program_key = task_program_keys.setdefault(task_id, task_key)
         if previous_program_key != task_key:
             raise ValueError("one task identity resolved to conflicting program keys")
+        edges.append({
+            "externalId": row.business_edge_key,
+            "sourceId": table_ids[source_table],
+            "targetId": table_ids[target_table],
+            "type": "business_fact_v1",
+            "confidence": "unknown",
+            "evidence": {"type": "business_fact_program", "sourceRecordId": task_id},
+            "diagnostics": [_edge_provenance([row])],
+        })
         table_to_task_key = (
             "table-to-task",
             environment,
@@ -384,6 +393,7 @@ def build_dap_lineage_contract(
                 "type": "table",
                 "name": identity.canonical_table,
                 "namespace": identity.canonical_schema,
+                "schema": identity.canonical_schema,
                 "attributes": {
                     "environment": environment,
                     "sourceProfile": source_profile,
@@ -406,7 +416,6 @@ def build_dap_lineage_contract(
         )
     nodes.sort(key=lambda item: str(item["externalId"]))
 
-    edges: list[dict[str, object]] = []
     for semantic_key, contributing_rows in sorted(semantic_edge_rows.items()):
         direction, edge_environment, edge_profile, left, right = semantic_key
         if direction == "table-to-task":
@@ -672,28 +681,6 @@ def _validate_dap_shape(contract: Mapping[str, object]) -> list[str]:
     return errors
 
 
-def _business_fact_count(edges: list[object]) -> int:
-    """Count distinct toolkit facts from input-side semantic edge summaries."""
-
-    total = 0
-    for edge in edges:
-        if not isinstance(edge, Mapping) or edge.get("type") != "table_to_task":
-            continue
-        diagnostics = edge.get("diagnostics")
-        if not isinstance(diagnostics, list):
-            continue
-        for diagnostic in diagnostics:
-            if (
-                isinstance(diagnostic, Mapping)
-                and diagnostic.get("code") == "toolkit_business_projection"
-            ):
-                count = diagnostic.get("businessFactCount")
-                if isinstance(count, int) and not isinstance(count, bool) and count > 0:
-                    total += count
-                break
-    return total
-
-
 def preflight_dap_lineage_contract(
     contract: Mapping[str, object],
     *,
@@ -724,12 +711,12 @@ def preflight_dap_lineage_contract(
         if isinstance(edge, Mapping) and isinstance(edge.get("diagnostics", []), list)
     )
     errors = _validate_dap_shape(contract)
-    business_edges = _business_fact_count(edges)
-    raw_projected_edges = business_edges * 2
+    business_edges = sum(isinstance(edge, Mapping) and edge.get("type") == "business_fact_v1" for edge in edges)
+    raw_projected_edges = business_edges * 3
     semantic_dap_edges = len(edges)
     if semantic_dap_edges > raw_projected_edges:
         errors.append(
-            "semantic DAP edge count exceeds the two-edge projections of business facts"
+            "semantic DAP edge count exceeds the three-edge projections of business facts"
         )
     deduplicated_edges = max(0, raw_projected_edges - semantic_dap_edges)
     dedup_reduction_pct = (

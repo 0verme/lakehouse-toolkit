@@ -182,9 +182,9 @@ class ExportDapLineageTests(unittest.TestCase):
             },
         )
         self.assertEqual(exported.preflight.business_edges, 1)
-        self.assertEqual(exported.preflight.raw_projected_edges, 2)
-        self.assertEqual(exported.preflight.semantic_dap_edges, 2)
-        self.assertEqual(exported.preflight.dap_edges, 2)
+        self.assertEqual(exported.preflight.raw_projected_edges, 3)
+        self.assertEqual(exported.preflight.semantic_dap_edges, 3)
+        self.assertEqual(exported.preflight.dap_edges, 3)
         self.assertEqual(exported.preflight.deduplicated_edges, 0)
 
     def test_no_batch_partial_batch_and_scope_mismatch_are_non_ready(self) -> None:
@@ -261,12 +261,12 @@ class ExportDapLineageTests(unittest.TestCase):
         self.assertIn("READY", stdout.getvalue())
         self.assertIn("toolkit_batch_id: batch-cli-fixture", stdout.getvalue())
         self.assertIn("business_edges: 1", stdout.getvalue())
-        self.assertIn("raw_projected_edges: 2", stdout.getvalue())
-        self.assertIn("semantic_dap_edges: 2", stdout.getvalue())
+        self.assertIn("raw_projected_edges: 3", stdout.getvalue())
+        self.assertIn("semantic_dap_edges: 3", stdout.getvalue())
         self.assertIn("deduplicated_edges: 0", stdout.getvalue())
         self.assertIn("dedup_reduction_pct: 0.00%", stdout.getvalue())
-        self.assertIn("dap_edges: 2", stdout.getvalue())
-        self.assertIn("capacity_nodes: 3/10000 PASS", stdout.getvalue())
+        self.assertIn("dap_edges: 3", stdout.getvalue())
+        self.assertIn("capacity_nodes: 3/30000 PASS", stdout.getvalue())
         store.assert_called_once_with(profile="fixture-dws")
 
     def test_export_writes_deterministic_json_without_overwriting(self) -> None:
@@ -298,7 +298,7 @@ class ExportDapLineageTests(unittest.TestCase):
             decoded = json.loads(content)
             self.assertEqual(decoded["contractVersion"], "1.0")
             self.assertEqual(decoded["snapshot"]["mode"], "replace")
-            self.assertEqual(len(decoded["edges"]), 2)
+            self.assertEqual(len(decoded["edges"]), 3)
             self.assertIn(f"output: {output}", stdout.getvalue())
 
             stderr = io.StringIO()
