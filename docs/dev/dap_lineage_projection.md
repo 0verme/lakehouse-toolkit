@@ -18,4 +18,4 @@ evidence.type 固定为 business_fact_program，sourceRecordId 指向同快照�
 
 DAP metadata、ASGI 和示例 Nginx 分别默认 96、128、128 MiB。按目标部署选择预检参数；dry-run 的 capacity 行列出 used / limit，OVER 返回 2。接收端仍须 dry-run，413 表示超过有效限制。完整快照不能分块 replace。
 
-兼容矩阵、原子重发与回退步骤见 [DAP 跨仓 ADR](https://github.com/0verme/data-asset-portal-community/issues/707)。
+兼容矩阵、原子重发与回退步骤见 [DAP 跨仓 ADR](https://github.com/0verme/data-asset-portal-community/blob/74e04c2/docs/lineage-business-facts-adr.md)。

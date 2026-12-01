@@ -580,6 +580,7 @@ def _validate_dap_shape(contract: Mapping[str, object]) -> list[str]:
             ("type", DAP_V1_MAX_NODE_TYPE_LENGTH),
             ("name", DAP_V1_MAX_NODE_NAME_LENGTH),
             ("namespace", DAP_V1_MAX_NAMESPACE_LENGTH),
+            ("schema", DAP_V1_MAX_NAMESPACE_LENGTH),
         ):
             required = key in {"type", "name"}
             message = _text_error(
@@ -665,6 +666,14 @@ def _validate_dap_shape(contract: Mapping[str, object]) -> list[str]:
                 )
                 if message:
                     errors.append(message)
+        if edge.get("type") == "business_fact_v1" and isinstance(evidence, Mapping):
+            if not external_id or evidence.get("type") != "business_fact_program":
+                errors.append(f"{prefix} needs a stable fact ID and business_fact_program evidence")
+            for ref, kind in ((edge.get("sourceId"), "table"), (edge.get("targetId"), "table"),
+                              (evidence.get("sourceRecordId"), "task")):
+                node_index = node_references.get(ref) if isinstance(ref, str) else None
+                if node_index is None or nodes[node_index].get("type") != kind:
+                    errors.append(f"{prefix} has an unresolved {kind} reference")
         confidence = edge.get("confidence")
         if isinstance(confidence, bool) or not isinstance(
             confidence, (str, int, float)
