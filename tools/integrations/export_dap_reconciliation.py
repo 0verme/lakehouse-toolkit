@@ -50,7 +50,8 @@ def envelope(*, environment: str, sql_profile: str, schedule_profile: str, publi
                 environment=environment, sql_source_profile=sql_profile,
                 schedule_source_profile=schedule_profile, coverage="TARGETS" if scope else "FULL",
                 targets=scope, sql_snapshot=None, schedule_snapshot=None, classifier_version=None,
-                error=None, rows=[], target_summaries=[])
+                error=None, row_count=0, rows_sha256=hashlib.sha256(b"[]").hexdigest(),
+                rows=[], target_summaries=[])
 
 
 def export_result(result: LineageReconciliationResult, *, publication: str,
@@ -104,6 +105,9 @@ def export_result(result: LineageReconciliationResult, *, publication: str,
                 sql_fact_count=row.sql_fact_count, schedule_fact_count=row.schedule_fact_count,
                 sql_program_count=row.sql_program_count, schedule_process_count=row.schedule_process_count,
             ))
+    payload["row_count"] = len(payload["rows"])
+    ordered = sorted(payload["rows"], key=lambda item: item["relation_id"])
+    payload["rows_sha256"] = hashlib.sha256(serialize(ordered).encode()).hexdigest()
     if len(serialize(payload).encode()) > MAX_BYTES:
         raise ValueError("reconciliation payload exceeds byte capacity")
     return payload
