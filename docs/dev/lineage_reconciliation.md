@@ -525,3 +525,9 @@ ORDER BY target_table, source_table;
 - 不实现 Production Scheduler lineage；
 - 不修改 lineage-viewer、data-asset-portal、Streamlit 或其它 UI；
 - 不实现 freshness policy、告警、SLA、趋势或 raw reconciliation 三态改写。
+
+## DAP 离线发布包 V1
+
+在项目根运行 `python -m tools.integrations.export_dap_reconciliation --environment DEMO --sql-profile demo-sql --schedule-profile demo-config --dws-profile demo --publication demo-001 --generated-at 2026-12-02T03:00:00+08:00 --output runtime/demo-001.json`。可重复传入 `--target SCHEMA.TABLE` 限定范围。使用只读 active 服务并保留两个 scope。生成时间需要显式时区。发布 ID 与生成时间由调用方固定以便重放。
+
+每条业务表对导出一个稳定哈希、presence、原始与最终状态、展示分类及四个计数。目标摘要来自正式 Web view model。两侧批次和观察时间均为必填项，单侧缺失时 CLI 以 2 退出并输出带错误码的空结果信封。其他读取错误停止导出。V1 接受最多 50,000 行、24 MiB 的紧凑 JSON，只支持声明的安全物理标识符。DAP 管理员单独决定公开关系及目录绑定。现有 CLI JSON/CSV 和内网日批入口继续使用原协议。
