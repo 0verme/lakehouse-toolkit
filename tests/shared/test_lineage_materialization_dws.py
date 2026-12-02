@@ -834,6 +834,16 @@ class DWSMaterializationStoreTests(unittest.TestCase):
             snapshot_scopes=(("DEV", "fixture"),),
         )
 
+        from tools.integrations.export_dap_audit import export_active
+
+        publication = export_active(
+            self.store, environment="DEV", source_profile="fixture", program=source.program_name,
+            publication="demo-active-export", generated_at=OBSERVED_AT,
+        )
+        self.assertIsNone(publication["error"])
+        self.assertEqual(publication["snapshot"]["batch_id"], batch.batch_id)
+        self.assertEqual(publication["rows"][0]["evidence"], {"statement_index": 0})
+        self.assertEqual(publication["rows"][0]["program"], source.program_name)
         self.assertEqual(
             self.store.read_physical_edges(batch_id=batch.batch_id, active_only=True),
             (),
