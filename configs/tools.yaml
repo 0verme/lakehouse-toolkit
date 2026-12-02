@@ -189,3 +189,16 @@ tools:
     python: python
     enable: false
     auto_restart: false
+
+  - name: export_dap_coverage
+    title: DAP 血缘解析覆盖离线导出
+    group: lineage
+    type: python
+    workdir: .
+    script: tools/integrations/export_dap_coverage.py
+    host: 127.0.0.1
+    port: 0
+    log: logs/export_dap_coverage.log
+    python: python
+    enable: false
+    auto_restart: false
