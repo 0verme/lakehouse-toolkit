@@ -73,3 +73,13 @@ python -B -m unittest tests.shared.test_lineage_physical_dag tests.shared.test_l
 `source_load`、`incremental_plan`、`build`、`publish` 和 `job` 阶段只输出 count、耗时、
 受限 batch ID 与异常 class；coverage 行另行输出聚合计数。该 PR 仍可独立审阅/合并，
 本分支不依赖其先合并后才能执行 coverage。
+
+## DAP Coverage V1
+
+`shared.lineage.scoped_coverage.observe_run` 是现有增量物化入口的可选离线观察方式。每次传入一个 environment/profile、该次 provider 输入、已有基线的隔离 store、显式批次与带时区的时间。该调用执行一次正常物化并写入所选 store；成功返回后保存 JSON。它复用已构建 DAG 的观察回调，以及最终 candidate 中归属于本次重建身份的正式边。命名与多步计数也只观察这些身份。完整 provider 扫描由调用方确认。生产定时任务继续输出原有 report。
+
+```sh
+python -m tools.integrations.export_dap_coverage --report observation.json --environment DEMO --source-profile coverage-fixture --publication demo-001 --output coverage-publication.json
+```
+
+转换命令仅处理 JSON。默认出版物为受限可见。原 schema v1 的 total_programs 与命名面向 provider，而增量正式边可能含 retained edges；缺少 observation_version 的旧报告只能发布为 LEGACY_SCOPE_UNVERIFIED。新版每份报告限一个来源，输出身份、时间、集合大小和固定枚举计数。source_program_count 是 provider 集合大小，parsed_programs 是实际观察分母，programs_with_lineage_edges 是同集合的唯一程序分子。完整扫描中，重建身份集合等于 provider 集合时为 ALL_PROGRAMS，其余为 REBUILT_PROGRAMS。分母零、采样和缺失指标由 DAP 显式展示不可用。实际合成样例、字段矩阵和授权接入见 [DAP #735](https://github.com/0verme/data-asset-portal-community/issues/735)。
