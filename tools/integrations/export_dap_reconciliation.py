@@ -5,12 +5,11 @@ from __future__ import annotations
 import argparse
 from collections import defaultdict
 from dataclasses import asdict, replace
-from datetime import datetime, timezone
+from datetime import datetime
 import hashlib
 import json
 import os
 from pathlib import Path
-import re
 import sys
 
 from shared.lineage.materialization_dws import DWSMaterializationStore
@@ -24,20 +23,7 @@ from tools.integrations.export_dap_lineage import _safe_output_path, _write_payl
 from tools.lineage.reconcile_sql_schedule import run
 from tools.lineage.reconcile_sql_schedule_web import build_reconciliation_view_model
 
-IDENTIFIER = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.:-]{0,127}")
-TABLE = re.compile(r"[A-Z0-9_$#]+\.[A-Z0-9_$#]+")
-MAX_ROWS = 50_000
-MAX_BYTES = 24 * 1024 * 1024
-
-
-def serialize(value: object) -> str:
-    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-
-
-def _timestamp(value: datetime | None) -> str:
-    if value is None or value.utcoffset() is None:
-        raise ValueError("verified observation with explicit timezone required")
-    return value.astimezone(timezone.utc).isoformat()
+from tools.integrations.dap_offline import IDENTIFIER, MAX_BYTES, MAX_ROWS, TABLE, _timestamp, serialize
 
 
 def envelope(*, environment: str, sql_profile: str, schedule_profile: str, publication: str,

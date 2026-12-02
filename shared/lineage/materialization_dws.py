@@ -1905,10 +1905,23 @@ class DWSMaterializationStore:
         *,
         batch_id: str | None = None,
         active_only: bool = False,
+        environment: str | None = None,
+        source_profile: str | None = None,
+        program_name: str | None = None,
+        limit: int | None = None,
     ) -> tuple[DWSIssueRow, ...]:
         where, params = self._where_for_batch_and_active(
-            "i", batch_id=batch_id, active_only=active_only
+            "i", batch_id=batch_id, active_only=active_only, environment=environment, source_profile=source_profile
         )
+        if program_name is not None:
+            where += (" AND " if where else " WHERE ") + "i.program_name = ?"
+            params += (_required_text(program_name, "program_name"),)
+        order = " ORDER BY i.environment, i.source_profile, i.program_name, i.issue_type, i.stable_issue_key, i.row_key"
+        if limit is not None:
+            if type(limit) is not int or limit < 1:
+                raise ValueError("limit must be a positive integer")
+            order += " LIMIT ?"
+            params += (limit,)
         join = ACTIVE_ISSUE_JOIN if active_only else ""
         return self._fetch_rows(
             connection,
@@ -1916,8 +1929,7 @@ class DWSMaterializationStore:
             join,
             where,
             params,
-            " ORDER BY i.environment, i.source_profile, i.program_name, "
-            "i.issue_type, i.stable_issue_key, i.row_key",
+            order,
             _issue_from_row,
         )
 
@@ -3177,12 +3189,17 @@ class DWSMaterializationStore:
         *,
         batch_id: str | None = None,
         active_only: bool = False,
+        environment: str | None = None,
+        source_profile: str | None = None,
+        program_name: str | None = None,
+        limit: int | None = None,
     ) -> tuple[LineageIssue, ...]:
         with self._connection_scope() as connection:
             rows = self._fetch_issue_rows(
                 connection,
                 batch_id=batch_id,
                 active_only=active_only,
+                environment=environment, source_profile=source_profile, program_name=program_name, limit=limit,
             )
         return tuple(_issue_to_issue(row) for row in rows)
 

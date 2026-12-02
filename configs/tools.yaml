@@ -177,6 +177,19 @@ tools:
     enable: false
     auto_restart: false
 
+  - name: export_dap_audit
+    title: DAP 离线血缘审计导出
+    group: lineage
+    type: python
+    workdir: .
+    script: tools/integrations/export_dap_audit.py
+    host: 127.0.0.1
+    port: 0
+    log: logs/export_dap_audit.log
+    python: python
+    enable: false
+    auto_restart: false
+
   - name: export_dap_coverage
     title: DAP 血缘解析覆盖离线导出
     group: lineage

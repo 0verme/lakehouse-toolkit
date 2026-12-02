@@ -1350,13 +1350,28 @@ class SQLiteMaterializationStore:
         *,
         batch_id: str | None = None,
         active_only: bool = False,
+        environment: str | None = None,
+        source_profile: str | None = None,
+        program_name: str | None = None,
+        limit: int | None = None,
     ) -> tuple[LineageIssue, ...]:
-        rows = self._read_rows(
-            ISSUE_SELECT_SQL,
-            ISSUE_ORDER_SQL,
-            batch_id=batch_id,
-            active_only=active_only,
-        )
+        clauses, params = [], []
+        for column, value in (("batch_id", batch_id), ("environment", environment),
+                              ("source_profile", source_profile), ("program_name", program_name)):
+            if value is not None:
+                clauses.append(column + " = ?")
+                params.append(value)
+        if active_only:
+            clauses.append("is_active = 1")
+        where = " WHERE " + " AND ".join(clauses) if clauses else ""
+        sql = ISSUE_SELECT_SQL + where + ISSUE_ORDER_SQL
+        if limit is not None:
+            if type(limit) is not int or limit < 1:
+                raise ValueError("limit must be a positive integer")
+            sql += " LIMIT ?"
+            params.append(limit)
+        with self._connection_scope() as connection:
+            rows = connection.execute(sql, params).fetchall()
         return tuple(_issue_from_row(row) for row in rows)
 
 
