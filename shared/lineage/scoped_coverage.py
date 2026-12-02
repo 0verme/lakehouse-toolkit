@@ -107,10 +107,11 @@ def observe_run(
     )
     report = observer.report(generated_at=generated_at.isoformat()).to_dict()
     # Prove membership by identity. Equal counts alone cannot prove the scope.
+    scope = (
+        "ALL_PROGRAMS" if observer.inventory == observer.rebuilt else "REBUILT_PROGRAMS"
+    )
     report.update(
-        coverage_scope="ALL_PROGRAMS"
-        if observer.inventory == observer.rebuilt
-        else "REBUILT_PROGRAMS",
+        coverage_scope=scope if complete_snapshot else "UNVERIFIED",
         observation_version=1,
         complete=complete_snapshot,
         batch_id=result.batch_id,

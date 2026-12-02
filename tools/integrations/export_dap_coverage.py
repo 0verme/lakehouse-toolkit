@@ -159,7 +159,7 @@ def export_report(report, *, environment, source_profile, publication):
             raise ValueError("unsupported scoped observation")
         scope = report["coverage_scope"]
         if (
-            scope not in ("ALL_PROGRAMS", "REBUILT_PROGRAMS")
+            scope not in ("ALL_PROGRAMS", "REBUILT_PROGRAMS", "UNVERIFIED")
             or type(report["complete"]) is not bool
         ):
             raise ValueError("invalid observation scope")
@@ -168,6 +168,8 @@ def export_report(report, *, environment, source_profile, publication):
             and report.get("sample_only") is False
             and report.get("sample_limit") is None
         )
+        if complete and scope == "UNVERIFIED":
+            raise ValueError("complete provider observation needs a verified scope")
         metrics = {k: count(profile[k]) for k in METRICS if profile.get(k) is not None}
         inventory = (
             count(report["source_program_count"])
@@ -189,7 +191,7 @@ def export_report(report, *, environment, source_profile, publication):
         elif (
             ("total_programs" in metrics and metrics["total_programs"] != denominator)
             or denominator > inventory
-            or (scope == "ALL_PROGRAMS") != (inventory == denominator)
+            or (complete and (scope == "ALL_PROGRAMS") != (inventory == denominator))
         ):
             raise ValueError("observation and inventory disagree")
         elif not complete:
@@ -213,7 +215,9 @@ def export_report(report, *, environment, source_profile, publication):
             issue is None,
         )
         package.update(
-            coverage_scope=scope,
+            coverage_scope=scope
+            if complete and denominator is not None and inventory is not None
+            else "UNVERIFIED",
             complete=complete and issue is None,
             batch_id=publication_token(report["batch_id"]),
             pipeline_version=publication_token(report["pipeline_version"]),

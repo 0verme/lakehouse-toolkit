@@ -97,6 +97,9 @@ class CoverageExportTests(unittest.TestCase):
             self.export(partial)["package"]["unavailable_reason"],
             "INCOMPLETE_OBSERVATION",
         )
+        self.assertEqual(
+            self.export(partial)["package"]["coverage_scope"], "UNVERIFIED"
+        )
         del partial["observation_version"]
         legacy = self.export(partial)["package"]
         self.assertEqual(
