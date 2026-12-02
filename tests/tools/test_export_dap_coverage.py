@@ -113,3 +113,35 @@ class CoverageExportTests(unittest.TestCase):
         report["profiles"][0]["failure_reasons"]["arbitrary text"] = 1
         with self.assertRaises(ValueError):
             self.export(report)
+
+    def test_preflight_does_not_advance_store_on_bad_inputs(self):
+        with patch.object(job, "materialize_sources") as materialize:
+            for override in (
+                dict(store=None),
+                dict(complete_snapshot="false"),
+                dict(batch_id="bad id"),
+                dict(generated_at=WHEN.replace(year=2025)),
+            ):
+                args = dict(
+                    environment="ENV_A",
+                    source_profile="fixture",
+                    store=self.store,
+                    batch_id="test",
+                    observed_at=WHEN,
+                    generated_at=WHEN,
+                    complete_snapshot=True,
+                )
+                with self.assertRaises(ValueError):
+                    observe_run(self.sources, **(args | override))
+            materialize.assert_not_called()
+
+    def test_profile_normalization_and_corrupt_counters(self):
+        source = replace(self.sources[0], source_profile=" fixture ")
+        report = self.observe([source], "padded")
+        self.assertEqual(len(report["profiles"]), 1)
+        self.assertEqual(
+            self.export(report)["package"]["metrics"]["programs_with_lineage_edges"], 1
+        )
+        report["profiles"][0]["programs_with_lineage_edges"] = 2
+        with self.assertRaises(ValueError):
+            self.export(report)

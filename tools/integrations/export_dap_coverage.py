@@ -7,14 +7,13 @@ from datetime import datetime
 import hashlib
 import json
 from pathlib import Path
-import re
+import os
 import sys
 
-from shared.lineage.coverage import CoverageReason
+from shared.lineage.scoped_coverage import publication_token
 from tools.integrations.export_dap_lineage import _safe_output_path, _write_payload
 
 MAX_BYTES = 64 * 1024
-TOKEN = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.:-]{0,127}")
 # Freeze the V1 whitelist even when Toolkit adds new counters or profile fields.
 METRICS = (
     "total_programs",
@@ -42,17 +41,24 @@ METRICS = (
     "max_steps_per_target",
     "non_contiguous_step_groups",
 )
-PHYSICAL_REASONS = {r.value for r in CoverageReason} - {
-    "CANDIDATE_FOUND",
-    "RAW_SQL",
-    "NO_LINEAGE_EDGE",
+PHYSICAL_REASONS = {
+    "EMPTY_SCRIPT",
+    "PYTHON_PARSE_FAILED",
+    "PYTHON_PARSE_RECOVERED",
+    "NO_SQL_CANDIDATE",
+    "SQL_CALL_NOT_RECOGNIZED",
+    "SQL_ARGUMENT_DYNAMIC",
+    "SQL_ARGUMENT_MISSING",
+    "SQL_ARGUMENT_NOT_SQL",
+    "SQL_RETURN_DYNAMIC",
+    "SQL_RETURN_NOT_SQL",
+    "NO_SQL_STEP",
+    "READ_ONLY_SQL",
+    "WRITE_TARGET_NOT_FOUND",
+    "TARGET_WITHOUT_SOURCE",
+    "UNSUPPORTED_STATEMENT",
+    "NO_PHYSICAL_EDGE",
 }
-
-
-def token(value):
-    if not isinstance(value, str) or not TOKEN.fullmatch(value):
-        raise ValueError("invalid publication identifier")
-    return value
 
 
 def timestamp(value):
@@ -71,7 +77,51 @@ def count(value):
     return value
 
 
+def check_cohort(metrics, failure_reasons, lineage_reasons, denominator, complete):
+    stages = (
+        ("sql_candidates", "sql_candidate_count"),
+        ("sql_steps", "sql_step_count"),
+        ("write_target", "write_target_count"),
+        ("physical_nodes", "physical_node_count"),
+        ("physical_edges", "physical_edge_count"),
+        ("lineage_edges", "lineage_edge_count"),
+    )
+    for stage, output in stages:
+        programs = metrics.get("programs_with_" + stage)
+        count = metrics.get(output)
+        if programs is not None and (
+            (denominator is not None and programs > denominator)
+            or (
+                count is not None
+                and (programs > count or bool(programs) != bool(count))
+            )
+        ):
+            raise ValueError("inconsistent stage counts")
+    if complete:
+        physical = metrics["programs_with_physical_edges"]
+        if (
+            metrics["target_resolved"] + metrics["target_unresolved"] != denominator
+            or sum(
+                metrics[k] for k in ("step_resolved", "step_invalid", "step_missing")
+            )
+            != denominator
+            or sum(failure_reasons.values()) + physical != denominator
+            or metrics["programs_with_business_boundary_only"]
+            + metrics["programs_with_lineage_edges"]
+            + lineage_reasons["NO_LINEAGE_EDGE"]
+            != physical
+            or metrics["custom_suffix"] > denominator
+            or metrics["multi_step_target_count"] > metrics["target_resolved"]
+            or metrics["max_steps_per_target"] > metrics["step_resolved"]
+            or metrics["non_contiguous_step_groups"]
+            > metrics["multi_step_target_count"]
+        ):
+            raise ValueError("coverage classifications do not reconcile")
+
+
 def export_report(report, *, environment, source_profile, publication):
+    if not isinstance(report, dict):
+        raise ValueError("expected a coverage report")
     if type(report.get("schema_version")) is not int or report["schema_version"] != 1:
         raise ValueError("unsupported report schema")
     selected = [
@@ -85,9 +135,9 @@ def export_report(report, *, environment, source_profile, publication):
     package = dict(
         contract_version="1",
         collector="lakehouse-toolkit",
-        publication_id=token(publication),
-        environment=token(environment),
-        source_profile=token(source_profile),
+        publication_id=publication_token(publication),
+        environment=publication_token(environment),
+        source_profile=publication_token(source_profile),
         generated_at=timestamp(report["generated_at"]),
         coverage_scope="UNVERIFIED",
         complete=False,
@@ -150,17 +200,31 @@ def export_report(report, *, environment, source_profile, publication):
             or not package["lineage_failure_reasons"]
         ):
             issue = "MISSING_METRICS"
+        observed = timestamp(report["observed_at"])
+        if datetime.fromisoformat(
+            observed.replace("Z", "+00:00")
+        ) > datetime.fromisoformat(package["generated_at"].replace("Z", "+00:00")):
+            raise ValueError("report predates observation")
+        check_cohort(
+            metrics,
+            package["failure_reasons"],
+            package["lineage_failure_reasons"],
+            denominator,
+            issue is None,
+        )
         package.update(
             coverage_scope=scope,
             complete=complete and issue is None,
-            batch_id=token(report["batch_id"]),
-            pipeline_version=token(report["pipeline_version"]),
-            observed_at=timestamp(report["observed_at"]),
+            batch_id=publication_token(report["batch_id"]),
+            pipeline_version=publication_token(report["pipeline_version"]),
+            observed_at=observed,
             metrics=metrics,
             source_program_count=inventory,
             unavailable_reason=issue,
         )
-    content = json.dumps(package, sort_keys=True, separators=(",", ":")).encode()
+    content = json.dumps(
+        package, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    ).encode()
     return {
         "package": package,
         "package_sha256": hashlib.sha256(content).hexdigest(),
@@ -171,7 +235,8 @@ def export_report(report, *, environment, source_profile, publication):
 def cli(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ("report", "publication", "environment", "source-profile", "output"):
-        parser.add_argument("--" + key, required=True)
+        default = os.getenv("DAP_COVERAGE_" + key.upper().replace("-", "_"))
+        parser.add_argument("--" + key, default=default, required=not default)
     args = parser.parse_args(argv)
     try:
         with Path(args.report).open("rb") as stream:

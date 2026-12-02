@@ -83,3 +83,5 @@ python -m tools.integrations.export_dap_coverage --report observation.json --env
 ```
 
 转换命令仅处理 JSON。默认出版物为受限可见。原 schema v1 的 total_programs 与命名面向 provider，而增量正式边可能含 retained edges；缺少 observation_version 的旧报告只能发布为 LEGACY_SCOPE_UNVERIFIED。新版每份报告限一个来源，输出身份、时间、集合大小和固定枚举计数。source_program_count 是 provider 集合大小，parsed_programs 是实际观察分母，programs_with_lineage_edges 是同集合的唯一程序分子。完整扫描中，重建身份集合等于 provider 集合时为 ALL_PROGRAMS，其余为 REBUILT_PROGRAMS。分母零、采样和缺失指标由 DAP 显式展示不可用。实际合成样例、字段矩阵和授权接入见 [DAP #735](https://github.com/0verme/data-asset-portal-community/issues/735)。
+
+工具管理器可通过 DAP_COVERAGE_REPORT、DAP_COVERAGE_ENVIRONMENT、DAP_COVERAGE_SOURCE_PROFILE、DAP_COVERAGE_PUBLICATION 和 DAP_COVERAGE_OUTPUT 为同一转换命令提供输入。
