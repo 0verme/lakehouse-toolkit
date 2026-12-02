@@ -216,3 +216,5 @@ Phase 4 明确不实现：
 因此下一个阶段可以直接复用 `audit.dag`、`target_reachable_nodes`、
 `orphan_branch_sinks` 和结构化 `issues`，再决定哪些有效 Physical 路径折叠为
 正式业务血缘。
+
+面向 DAP 的版本化 ACTIVE 事实、导出命令与公开字段白名单见 [DAP 离线审计发布](dap_audit_export.md)。
