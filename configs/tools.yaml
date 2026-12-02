@@ -163,3 +163,16 @@ tools:
     python: python
     enable: true
     auto_restart: false
+
+  - name: export_dap_reconciliation
+    title: DAP SQL / Schedule 离线对账导出
+    group: lineage
+    type: python
+    workdir: .
+    script: tools/integrations/export_dap_reconciliation.py
+    host: 127.0.0.1
+    port: 0
+    log: logs/export_dap_reconciliation.log
+    python: python
+    enable: false
+    auto_restart: false

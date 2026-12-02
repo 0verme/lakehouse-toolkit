@@ -8,6 +8,7 @@ from dataclasses import asdict, replace
 from datetime import datetime, timezone
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import sys
@@ -116,9 +117,11 @@ def export_result(result: LineageReconciliationResult, *, publication: str,
 def cli(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("environment", "dws-profile", "sql-profile", "schedule-profile", "publication", "generated-at"):
-        parser.add_argument("--" + name, required=True)
+        default = os.getenv("DAP_RECON_" + name.upper().replace("-", "_"))
+        parser.add_argument("--" + name, default=default, required=not default)
     parser.add_argument("--target", action="append", default=[])
-    parser.add_argument("--output", type=Path, required=True)
+    output_default = os.getenv("DAP_RECON_OUTPUT")
+    parser.add_argument("--output", type=Path, default=output_default, required=not output_default)
     args = parser.parse_args(argv)
     try:
         output = _safe_output_path(args.output)
@@ -146,4 +149,3 @@ def cli(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(cli())
-
