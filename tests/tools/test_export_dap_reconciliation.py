@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 from dataclasses import replace
 import json
 from pathlib import Path
+from types import SimpleNamespace
 from tempfile import TemporaryDirectory
 import os
 import unittest
@@ -12,7 +13,7 @@ from tests.shared.test_lineage_reconciliation_suppression import (
     make_sql_snapshot, make_schedule_snapshot, sql_edge, schedule_edge, ENVIRONMENT, SQL_PROFILE, SCHEDULE_PROFILE,
 )
 from shared.lineage.reconciliation import reconcile_lineage_snapshots
-from tools.integrations.export_dap_reconciliation import cli, export_result, serialize
+from tools.integrations.export_dap_reconciliation import cli, confirm_inputs, export_result, serialize, SnapshotVerificationError
 
 WHEN = datetime(2026, 10, 1, tzinfo=timezone.utc)
 
@@ -35,6 +36,25 @@ class DapReconciliationTests(unittest.TestCase):
         self.assertEqual(len({r["relation_id"] for r in rows.values()}), 4)
         self.assertEqual(serialize(package), serialize(export_result(replace(final, rows=final.rows[::-1]),
                                                                      publication="demo", generated_at=WHEN)))
+
+    def test_final_read_rejects_partial_or_replaced_snapshot(self):
+        raw = reconcile_lineage_snapshots(make_sql_snapshot(sql_edge("DWF.A", "DWF.B")),
+            make_schedule_snapshot(schedule_edge("DWF.A", "DWF.B")), environment=ENVIRONMENT,
+            sql_source_profile=SQL_PROFILE, schedule_source_profile=SCHEDULE_PROFILE)
+        sql = SimpleNamespace(batch_id=raw.sql_batch_id, observed_at=raw.sql_observed_at,
+                              snapshot_scope=((ENVIRONMENT,SQL_PROFILE),), complete_snapshot=True, snapshot_mode="FULL")
+        schedule = SimpleNamespace(batch_id=raw.schedule_batch_id, observed_at=raw.schedule_observed_at,
+                                   snapshot_scope=((ENVIRONMENT,SCHEDULE_PROFILE),))
+        stores = [SimpleNamespace(get_active_snapshot_metadata=lambda:sql),
+                  SimpleNamespace(get_active_snapshot_metadata=lambda:schedule)]
+        confirm_inputs(raw,*stores)
+        sql.complete_snapshot = False
+        with self.assertRaisesRegex(SnapshotVerificationError,"SQL_SNAPSHOT_INCOMPLETE"):
+            confirm_inputs(raw,*stores)
+        sql.complete_snapshot = True
+        schedule.batch_id = "changed"
+        with self.assertRaisesRegex(SnapshotVerificationError,"RECONCILIATION_SNAPSHOT_CHANGED"):
+            confirm_inputs(raw,*stores)
 
     def test_missing_active_snapshot_exports_only_safe_failure(self):
         cwd = Path.cwd()

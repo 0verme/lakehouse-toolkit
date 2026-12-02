@@ -13,11 +13,13 @@ from pathlib import Path
 import re
 import sys
 
+from shared.lineage.materialization_dws import DWSMaterializationStore
+from shared.lineage.schedule_materialization import DWSScheduleLineageStore
 from shared.lineage.reconciliation import (
     ActiveSnapshotNotFoundError, LineageReconciliationResult, ReconciliationStatus,
     normalize_lineage_comparison_target_tables,
 )
-from shared.lineage.reconciliation_suppression import SUPPRESSION_CLASSIFIER_VERSION
+from shared.lineage.reconciliation_suppression import DWSReconciliationSuppressionStore, SUPPRESSION_CLASSIFIER_VERSION
 from tools.integrations.export_dap_lineage import _safe_output_path, _write_payload
 from tools.lineage.reconcile_sql_schedule import run
 from tools.lineage.reconcile_sql_schedule_web import build_reconciliation_view_model
@@ -114,6 +116,26 @@ def export_result(result: LineageReconciliationResult, *, publication: str,
     return payload
 
 
+class SnapshotVerificationError(ValueError):
+    def __init__(self, code: str):
+        self.code = code
+        super().__init__(code)
+
+
+def confirm_inputs(result, sql_store, schedule_store):
+    """Recheck ACTIVE after reading facts, boundary programs, and suppression."""
+    for side, store in (("sql", sql_store), ("schedule", schedule_store)):
+        current = store.get_active_snapshot_metadata()
+        if current is None:
+            raise ActiveSnapshotNotFoundError(f"{side.upper()}_ACTIVE_SNAPSHOT_NOT_FOUND")
+        if (current.batch_id != getattr(result, f"{side}_batch_id")
+                or current.observed_at != getattr(result, f"{side}_observed_at")
+                or (result.environment, getattr(result, f"{side}_source_profile")) not in current.snapshot_scope):
+            raise SnapshotVerificationError("RECONCILIATION_SNAPSHOT_CHANGED")
+        if side == "sql" and (not current.complete_snapshot or current.snapshot_mode != "FULL"):
+            raise SnapshotVerificationError("SQL_SNAPSHOT_INCOMPLETE")
+
+
 def cli(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("environment", "dws-profile", "sql-profile", "schedule-profile", "publication", "generated-at"):
@@ -129,10 +151,15 @@ def cli(argv: list[str] | None = None) -> int:
         generated = datetime.fromisoformat(args.generated_at)
         targets = tuple(args.target)
         try:
-            result = run(dws_profile=args.dws_profile, environment=args.environment,
+            sql_store = DWSMaterializationStore(profile=args.dws_profile)
+            schedule_store = DWSScheduleLineageStore(profile=args.dws_profile)
+            result = run(sql_store=sql_store, schedule_store=schedule_store,
+                         suppression_store=DWSReconciliationSuppressionStore(profile=args.dws_profile),
+                         dws_profile=args.dws_profile, environment=args.environment,
                          sql_source_profile=args.sql_profile, schedule_source_profile=args.schedule_profile,
                          target_tables=targets or None)
-        except ActiveSnapshotNotFoundError as error:
+            confirm_inputs(result, sql_store, schedule_store)
+        except (ActiveSnapshotNotFoundError, SnapshotVerificationError) as error:
             payload = envelope(environment=args.environment, sql_profile=args.sql_profile,
                                schedule_profile=args.schedule_profile, publication=args.publication,
                                generated_at=generated, targets=targets)
