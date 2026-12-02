@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 from datetime import datetime
 import hashlib
+import os
 import re
 import sys
 from pathlib import Path
@@ -157,9 +158,11 @@ def export_active(store, *, environment, source_profile, publication, generated_
 def cli(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("environment", "source-profile", "publication", "generated-at", "dws-profile"):
-        parser.add_argument("--" + name, required=True)
-    parser.add_argument("--program")
-    parser.add_argument("--output", type=Path, required=True)
+        default = os.environ.get("DAP_AUDIT_" + name.upper().replace("-", "_"))
+        parser.add_argument("--" + name, default=default, required=not default)
+    parser.add_argument("--program", default=os.environ.get("DAP_AUDIT_PROGRAM"))
+    output_default = os.environ.get("DAP_AUDIT_OUTPUT")
+    parser.add_argument("--output", type=Path, default=output_default, required=not output_default)
     args = parser.parse_args(argv)
     try:
         output = _safe_output_path(args.output)

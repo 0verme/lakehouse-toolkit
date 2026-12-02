@@ -17,3 +17,4 @@ python -m tools.integrations.export_dap_audit \
 
 合成验收通过正式 SQLite 物化和离线读取。生成 DAP 零售样例及 FastAPI 验收见 [DAP P4a](https://github.com/0verme/data-asset-portal-community/issues/736)。真实 DWS/GaussDB、生产采集及内网日批尚未验收。
 
+工具注册表默认禁用此手动导出。通过注册表启动时，参数可用 DAP_AUDIT_ENVIRONMENT、DAP_AUDIT_SOURCE_PROFILE、DAP_AUDIT_DWS_PROFILE、DAP_AUDIT_PUBLICATION、DAP_AUDIT_GENERATED_AT、DAP_AUDIT_OUTPUT 和可选的 DAP_AUDIT_PROGRAM 提供。
