@@ -13,6 +13,7 @@ from pathlib import Path
 from shared.lineage.audit import compute_lineage_issue_stable_key
 from shared.lineage.domain import IssueType
 from shared.lineage.materialization_dws import DWSMaterializationStore
+from shared.lineage.svn_provider import svn_program_name_from_relative_path
 from tools.integrations.export_dap_lineage import _safe_output_path, _write_payload
 from tools.integrations.dap_offline import IDENTIFIER, MAX_BYTES, MAX_ROWS, TABLE, _timestamp, serialize
 
@@ -24,6 +25,21 @@ def token(value):
     if not isinstance(value, str) or not IDENTIFIER.fullmatch(value):
         raise ValueError("unsafe identity or policy token")
     return value
+
+
+def program_identity(value):
+    """Preserve reviewed provider identities, including canonical SVN relative names."""
+    if isinstance(value, str) and len(value) <= 512:
+        if re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.:-]*", value):
+            return value
+        if value.startswith("SVN/"):
+            relative = value[4:]
+            if (
+                all(re.fullmatch(r"[\w .()-]+", part) for part in relative.split("/"))
+                and svn_program_name_from_relative_path(relative) == value
+            ):
+                return value
+    raise ValueError("unsupported program identity")
 
 
 def location(value):
@@ -65,7 +81,7 @@ def project_issue(issue):
     return dict(
         stable_key=identity,
         issue_type=issue.issue_type.value,
-        program=token(issue.program_name),
+        program=program_identity(issue.program_name),
         confidence=issue.confidence.value,
         severity=token(issue.severity),
         rule_version=token(issue.rule_version),
@@ -88,7 +104,7 @@ def export_active(store, *, environment, source_profile, publication, generated_
         environment=token(environment),
         source_profile=token(source_profile),
         generated_at=_timestamp(generated_at),
-        program_scope=token(program) if program else None,
+        program_scope=program_identity(program) if program else None,
         history="NOT_PROVIDED",
         lifecycle="NOT_PROVIDED",
         snapshot=None,

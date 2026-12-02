@@ -11,7 +11,7 @@ from shared.lineage.materialization_dws import DWSActiveSnapshotMetadata
 from shared.lineage.materialization_sqlite import SQLiteMaterializationStore
 from shared.lineage.physical_dag import build_program_physical_dag
 from tests.fixtures.lineage.audit_golden_programs import SYNTHETIC_PROGRAMS
-from tools.integrations.export_dap_audit import export_active, project_issue
+from tools.integrations.export_dap_audit import export_active, project_issue, program_identity
 
 AT = datetime(2026, 1, 1, tzinfo=timezone.utc)
 
@@ -47,6 +47,27 @@ class AuditExportTests(TestCase):
             generated_at=AT,
             **options,
         )
+
+    def test_canonical_svn_identity_survives_active_export_and_program_filter(self):
+        from shared.lineage.svn_provider import svn_program_name_from_relative_path
+
+        name = svn_program_name_from_relative_path("Demo/零售/Build_Order.py")
+        source = ProgramSource("DEV", "fixture", name, "INSERT INTO DWD.DEMO SELECT * FROM DWD.DEMO")
+        result = audit_program_physical_dag(build_program_physical_dag(source), observed_at=AT)
+        self.publish("svn-snapshot", [result])
+        package = self.export(program=name)
+        self.assertEqual(package["rows"][0]["program"], name)
+        self.assertEqual(package["rows"][0]["stable_key"], result.facts[0].stable_key)
+        for unsafe in (
+            "/workspace/private.py",
+            "SVN/../escape.py",
+            "SVN//home/user.py",
+            "SVN/c:/work/job.py",
+            "SVN/https://host/job.py",
+            "SVN/jobs/noncanonical.PY",
+        ):
+            with self.subTest(unsafe=unsafe), self.assertRaises(ValueError):
+                program_identity(unsafe)
 
     def test_stable_identity_policy_disposition_and_active_boundary(self):
         self.publish("first", self.audits)

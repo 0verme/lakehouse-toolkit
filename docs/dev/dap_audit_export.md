@@ -18,3 +18,5 @@ python -m tools.integrations.export_dap_audit \
 合成验收通过正式 SQLite 物化和离线读取。生成 DAP 零售样例及 FastAPI 验收见 [DAP P4a](https://github.com/0verme/data-asset-portal-community/issues/736)。真实 DWS/GaussDB、生产采集及内网日批尚未验收。
 
 工具注册表默认禁用此手动导出。通过注册表启动时，参数可用 DAP_AUDIT_ENVIRONMENT、DAP_AUDIT_SOURCE_PROFILE、DAP_AUDIT_DWS_PROFILE、DAP_AUDIT_PUBLICATION、DAP_AUDIT_GENERATED_AT、DAP_AUDIT_OUTPUT 和可选的 DAP_AUDIT_PROGRAM 提供。
+
+程序字段支持普通程序标识及 SVN provider 的 canonical 仓库相对 Python 文件身份，最长 512 个字符。SVN 身份可用于 --program 筛选，按原值核验稳定键。拒绝绝对路径、盘符、URL 和父目录跳转。发布仍默认私有，管理员需确认程序身份适合对外公开。
