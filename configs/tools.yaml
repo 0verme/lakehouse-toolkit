@@ -190,6 +190,19 @@ tools:
     enable: false
     auto_restart: false
 
+  - name: sync_dap_catalog
+    title: PostgreSQL / MySQL 目录同步到 DAP（手动 CLI）
+    group: integrations
+    type: python
+    workdir: .
+    script: tools/integrations/sync_dap_catalog.py
+    host: 127.0.0.1
+    port: 0
+    log: logs/sync_dap_catalog.log
+    python: python
+    enable: false
+    auto_restart: false
+
   - name: export_dap_coverage
     title: DAP 血缘解析覆盖离线导出
     group: lineage

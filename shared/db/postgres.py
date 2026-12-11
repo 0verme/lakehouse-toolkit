@@ -19,12 +19,8 @@ def _get_password(profile: dict) -> str:
     return required_env(password_env)
 
 
-def fetch_all(
-    sql: str, params: tuple | list | None = None, profile: dict | None = None
-) -> list[tuple]:
-    if profile is None:
-        raise ValueError("postgres profile is required")
-
+def connect_postgres(profile: dict, **session_options):
+    """Open a profile with caller-supplied libpq session options."""
     raw_port = profile.get("port", 5432) or 5432
     try:
         port = int(raw_port)
@@ -38,11 +34,19 @@ def fetch_all(
         "user": _get_required_profile_value(profile, "user"),
         "password": _get_password(profile),
     }
+    return psycopg.connect(**connection_kwargs, **session_options)
+
+
+def fetch_all(
+    sql: str, params: tuple | list | None = None, profile: dict | None = None
+) -> list[tuple]:
+    if profile is None:
+        raise ValueError("postgres profile is required")
     search_path = str(profile.get("search_path", "") or "").strip()
     if search_path:
         search_path = safe_identifier(search_path, "search_path")
 
-    with psycopg.connect(**connection_kwargs) as conn:
+    with connect_postgres(profile) as conn:
         if search_path:
             with conn.cursor() as cur:
                 search_path_sql = psycopg.sql.SQL("SET search_path TO {}").format(

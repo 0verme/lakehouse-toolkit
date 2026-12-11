@@ -1,0 +1,17 @@
+# Copy to a *.local.yaml file. Set passwords in the environment, not here.
+source:
+  type: postgresql
+  name: demo-postgres-retail  # Stable source ID; do not reuse for another system.
+  host: 127.0.0.1
+  port: 55494
+  database: demo_retail
+  user: demo_catalog
+  password_env: DAP_SOURCE_PG_PASSWORD
+  schemas: [demo_sales]
+  tls: false  # loopback fixture only; remove for verified TLS
+  # ca_file: /path/to/your/db-ca.pem
+
+dap:
+  url: http://127.0.0.1:15094
+  username_env: DAP_USERNAME
+  password_env: DAP_PASSWORD

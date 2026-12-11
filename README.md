@@ -84,6 +84,10 @@ Production SVN working copy 的严格 Python inventory / primary target 验证�
 SQL、Schedule 和 Suppression 的单步补跑命令及 dependency contract 见
 [`docs/dev/lineage_reconciliation.md`](docs/dev/lineage_reconciliation.md)。
 
+### 将数据库元数据导入 Data Asset Portal
+
+[PostgreSQL / MySQL 配置与操作](docs/dev/dap_catalog.md)：通过 `check`、`preview`、`sync` 把获授权的源库目录同步到 DAP，不读业务行，无需手写 JSON。
+
 ## 配置方式
 
 公开模板：
