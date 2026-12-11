@@ -29,5 +29,6 @@ wait_for docker exec dap894-source-my sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" my
 } | docker exec -i dap894-source-pg psql -X -v ON_ERROR_STOP=1 -U postgres -d demo_retail
 {
   printf "CREATE USER 'demo_catalog'@'%%' IDENTIFIED BY '%s';\n" "$DAP_SOURCE_MY_PASSWORD"
+  printf "CREATE USER 'demo_partial'@'%%' IDENTIFIED BY '%s';\n" "$DAP_SOURCE_MY_PASSWORD"
   while IFS= read -r line; do printf '%s\n' "$line"; done < mysql.sql
 } | docker exec -i dap894-source-my sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql --default-character-set=utf8mb4'

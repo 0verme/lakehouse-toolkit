@@ -14,3 +14,4 @@ CREATE TABLE demo_retail.demo_my_channels (
   title varchar(80) NULL
 ) COMMENT '销售渠道维表（MySQL）';
 GRANT REFERENCES ON demo_retail.* TO 'demo_catalog'@'%';
+GRANT REFERENCES (refund_id) ON demo_retail.demo_my_refunds TO 'demo_partial'@'%';

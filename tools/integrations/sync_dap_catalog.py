@@ -101,15 +101,12 @@ def load_config(path):
         raise CatalogError(
             "config: source.schemas must list distinct, non-empty schema names"
         )
+    system_schemas = {"information_schema"}
+    if engine == "mysql":
+        system_schemas.update({"performance_schema", "sys", "mysql"})
     if any(
-        s.lower().startswith("pg_")
-        or s.lower()
-        in {
-            "information_schema",
-            "performance_schema",
-            "sys",
-            "mysql",
-        }
+        s.lower() in system_schemas
+        or (engine == "postgresql" and s.lower().startswith("pg_"))
         for s in schemas
     ):
         raise CatalogError("config: system schemas cannot be scanned")
@@ -163,6 +160,10 @@ def scan_rows(source):
                 connect_timeout=TIMEOUT[0],
                 options="-c default_transaction_read_only=on -c statement_timeout=30000 -c search_path=pg_catalog",
                 gssencmode="disable",
+                hostaddr=""
+                if source["tls"]
+                else ("127.0.0.1" if source["host"] == "localhost" else source["host"]),
+                client_encoding="UTF8",
                 sslmode="verify-full" if source["tls"] else "disable",
                 **(
                     {"sslrootcert": source.get("ca_file", "system")}
@@ -173,12 +174,16 @@ def scan_rows(source):
         else:
             import pymysql
 
+            if pymysql.VERSION[:3] < (1, 2, 4):
+                raise CatalogError(
+                    "source connect: install PyMySQL >= 1.2.4 for fail-closed TLS"
+                )
             conn = pymysql.connect(
                 host=source["host"],
                 port=source["port"],
                 database=source["database"],
                 user=source["user"],
-                password=_credential(source, "password_env"),
+                password=_credential(source, "password_env").encode("utf-8"),
                 charset="utf8mb4",
                 connect_timeout=TIMEOUT[0],
                 read_timeout=TIMEOUT[1],
@@ -188,6 +193,8 @@ def scan_rows(source):
                 ssl_verify_identity=source["tls"],
                 ssl_ca=source.get("ca_file"),
             )
+    except CatalogError:
+        raise
     except ImportError:
         raise CatalogError(
             "source connect: install requirements-dap-catalog.txt"
@@ -278,6 +285,10 @@ def build_payload(source, rows):
             assets[key]["fields"].append(field)
     missing = len(set(source["schemas"]) - schemas)
     if missing:
+        if source["type"] == "mysql":
+            raise CatalogError(
+                "source scope: MySQL schema missing or direct schema-wide REFERENCES grant required"
+            )
         raise CatalogError(
             f"source scope: {missing} configured schema(s) missing or not visible to this role"
         )
@@ -384,7 +395,17 @@ def main(argv=None):
                 json={"username": user, "password": password},
             )
             if args.operation == "check":
-                dap_request(session, "GET", origin + "/api/auth/me", "DAP auth", 200)
+                response = dap_request(
+                    session, "GET", origin + "/api/auth/me", "DAP auth", 200
+                )
+                try:
+                    identity = response.json()["data"]["user"]
+                except (TypeError, KeyError, ValueError):
+                    identity = None
+                if not isinstance(identity, str) or identity != user.strip():
+                    raise CatalogError(
+                        "DAP auth: no matching authenticated user in /api/auth/me"
+                    )
                 print(
                     "check: source scan and DAP authentication OK; use preview to check ingestion permission"
                 )

@@ -34,9 +34,9 @@ python -m tools.integrations.sync_dap_catalog --config configs/dap-catalog.local
 | 源库 | 最小授权与可见性 | 覆盖 |
 | --- | --- | --- |
 | PostgreSQL | 专用 LOGIN、目标库 `CONNECT`、选定 schema 的 `USAGE` 和默认 catalog 读权限；不授予业务表 `SELECT`。检查 `PUBLIC` 与继承权限，尤其是 `public` schema。Catalog 自身可能暴露跨 schema 的元数据，本工具额外强制配置 scope 和 schema `USAGE`，不把该检查当成数据库保密机制。 | 普通表、分区表、视图、物化视图、外部表；使用 `format_type`，识别真实主键（不含 INCLUDE 列）和分区父表的直接分区键列；不推断分区表达式。 |
-| MySQL | `schemas` 必须仅包含 `database`。用专用账号对获授权的完整表授予 `REFERENCES`（全库 catalog 可用 `GRANT REFERENCES ON demo_retail.* TO ...`），不授予查询或建表权限。不要只授予列级权限；`information_schema` 会按授权裁剪，采集器无法证明范围完整。 | 普通表、可见视图；使用 `COLUMN_TYPE`，识别显式主键（不把 UNIQUE 当主键）。不推断分区表达式/键，不采集视图定义或 `VIEW` 占位注释。 |
+| MySQL | `schemas` 必须仅包含 `database`。必须给专用账号直接授予目标 schema 级 `REFERENCES`（例如 `GRANT REFERENCES ON demo_retail.* TO ...`），不授予业务查询或建表权限。采集时核验该授权；拒绝仅继承角色权限、表级或列级授权的配置，防止权限裁剪导致 DAP 把不可见字段误当成已删除。 | 普通表、可见视图；使用 `COLUMN_TYPE`，识别显式主键（不把 UNIQUE 当主键）。不推断分区表达式/键，不采集视图定义或 `VIEW` 占位注释。 |
 
-仅执行固定、参数化的系统目录读取（MySQL 显式开启只读事务，PostgreSQL 连接默认只读），不查询任何业务表、视图或外部表的行，也不执行采样、统计、DDL 或自定义查询。两者都保留 schema、表和字段名、可用注释、类型、可空性、序号和主键；DAP 可能规范化类型显示（例如 `DECIMAL` → `NUMERIC`）。系统 schema 不可选，缺失/不可见的 schema 或整个范围无可见关系时停止。部分授权可能只返回部分资产，不是删除证据。没有单独的 schema 资产，不采集完整 DDL、列默认值、所有者、业务语义或血缘。
+仅执行固定、参数化的系统目录读取（MySQL 显式开启只读事务，PostgreSQL 连接默认只读），不查询任何业务表、视图或外部表的行，也不执行采样、统计、DDL 或自定义查询。两者都保留 schema、表和字段名、可用注释、类型、可空性、序号和主键；DAP 可能规范化类型显示（例如 `DECIMAL` → `NUMERIC`）。系统 schema 不可选，缺失/不可见的 schema 或整个范围无可见关系时停止。扫描范围不构成缺失表的删除证据；对已采集的表，完整字段清单由 DAP 按既有契约合并。没有单独的 schema 资产，不采集完整 DDL、列默认值、所有者、业务语义或血缘。
 
 `source.type/name/namespace/instance` 是 DAP 来源标识：为逻辑源选择唯一、持久的值，不随地址、密码或扫描范围变化。资产 `externalId` 由精确 `database/schema/table` 路径确定，避免点号和大小写歧义，不依赖 OID；DAP 另将 `assetType` 纳入自然键。更名、迁库、改变资产类型或来源 ID 会产生新身份，不猜测重命名。此工具不发布 authoritative 快照，不删除任何缺失对象，也不写 Portal-owned 属性。
 
@@ -59,4 +59,4 @@ for db in postgresql mysql; do
 done
 ```
 
-预期 PostgreSQL 2 个资产 / 7 个字段、MySQL 2 个资产 / 6 个字段。两次 `sync` 依次为 `create=2` 和 `unchanged=2`。在浏览器搜索 `demo_pg_orders`、`商品退款未税金额`，分别打开 PG 订单表和 MySQL 退款表，核验数值类型、主键和列注释。后续 RAG 通过授权的 DAP 资产列表和 canonical 字段接口消费这 4 个资产，不把合成表结构当成真实用户数据。清理时只删除本次创建的两个 fixture 容器：`docker rm -f dap894-source-pg dap894-source-my`。
+预期 PostgreSQL 2 个资产 / 7 个字段、MySQL 2 个资产 / 6 个字段。两次 `sync` 依次为 `create=2` 和 `unchanged=2`。在浏览器搜索 `demo_pg_orders`、`商品退款未税金额`，分别打开 PG 订单表和 MySQL 退款表，核验数值类型、主键和列注释。后续 RAG 通过授权的 DAP 资产列表和 canonical 字段接口消费这 4 个资产，不把合成表结构当成真实用户数据。清理时只删除本次创建的两个 fixture 容器：`docker rm -fv dap894-source-pg dap894-source-my`。

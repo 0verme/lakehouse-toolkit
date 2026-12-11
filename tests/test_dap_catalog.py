@@ -102,6 +102,36 @@ class CatalogTests(unittest.TestCase):
             self.assertFalse(session.request.call_args.kwargs["allow_redirects"])
             session.request.return_value.json.assert_not_called()
 
+    def test_check_rejects_non_dap_200(self):
+        row = (
+            "demo_sales",
+            "t",
+            "table",
+            None,
+            "id",
+            "int",
+            False,
+            1,
+            None,
+            True,
+            None,
+        )
+        with (
+            patch.object(cli, "scan_rows", return_value=[row]),
+            patch.object(cli.requests, "Session") as factory,
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.redirect_stderr(io.StringIO()) as errors,
+        ):
+            session = factory.return_value.__enter__.return_value
+            response = Mock(status_code=200)
+            response.json.side_effect = ValueError("portal-marker")
+            session.request.side_effect = [Mock(status_code=200), response]
+            self.assertEqual(
+                cli.main(["--config", str(example("postgresql")), "check"]), 1
+            )
+            self.assertIn("no matching authenticated user", errors.getvalue())
+            self.assertNotIn("portal-marker", errors.getvalue())
+
     def test_cli_check_preview_sync(self):
         row = (
             "demo_sales",
@@ -138,6 +168,8 @@ class CatalogTests(unittest.TestCase):
                         "deleteCandidate": 0,
                     },
                 }
+                if command == "check":
+                    response.json.return_value = {"data": {"user": "user-marker"}}
                 session.request.side_effect = [Mock(status_code=200), response]
                 self.assertEqual(
                     cli.main(["--config", str(example("postgresql")), command]), 0
@@ -170,7 +202,10 @@ class DisposableCatalogTests(unittest.TestCase):
     def test_postgresql_catalog_without_table_select(self):
         from shared.db.postgres import connect_postgres
 
-        source, assets = self.payload("postgresql")
+        with patch.dict(
+            os.environ, PGHOSTADDR="127.0.0.2", PGCLIENTENCODING="SQL_ASCII"
+        ):
+            source, assets = self.payload("postgresql")
         self.assertEqual(
             [a["name"] for a in assets], ["demo_pg_daily", "demo_pg_orders"]
         )
@@ -228,3 +263,27 @@ class DisposableCatalogTests(unittest.TestCase):
             self.assertEqual(denied.exception.args[0], 1142)
             cursor.execute("SHOW DATABASES LIKE 'demo_private'")
             self.assertIsNone(cursor.fetchone())
+
+    def test_mysql_rejects_column_only_grant_instead_of_reporting_partial_fields(self):
+        import pymysql
+
+        source, _ = self.payload("mysql")
+        partial = {**source, "user": "demo_partial"}
+        with (
+            pymysql.connect(
+                host=source["host"],
+                port=source["port"],
+                database=source["database"],
+                user=partial["user"],
+                password=cli.required_env(source["password_env"]),
+            ) as conn,
+            conn.cursor() as cursor,
+        ):
+            cursor.execute(
+                "SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA='demo_retail' AND TABLE_NAME='demo_my_refunds'"
+            )
+            self.assertEqual(cursor.fetchall(), (("refund_id",),))
+        with self.assertRaisesRegex(
+            cli.CatalogError, "schema-wide REFERENCES grant required"
+        ):
+            cli.build_payload(partial, cli.scan_rows(partial))
