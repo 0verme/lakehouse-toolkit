@@ -1,0 +1,25 @@
+name: DAP catalog collector
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  catalog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements-dap-catalog.txt
+      - name: Test using disposable PostgreSQL 16 and MySQL 8.4
+        run: |
+          export DAP_SOURCE_PG_PASSWORD="$(openssl rand -hex 24)"
+          export DAP_SOURCE_MY_PASSWORD="$(openssl rand -hex 24)"
+          bash tests/fixtures/dap_catalog/start.sh
+          TEST_DAP_CATALOG_FIXTURES=1 python -B -m unittest tests.test_dap_catalog -v

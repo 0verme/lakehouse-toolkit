@@ -1,0 +1,5 @@
+# Only the dependencies needed by the standalone catalog CLI.
+psycopg[binary]>=3.2,<4
+PyMySQL[rsa]>=1.2.4,<2  # verified TLS fails closed if the server offers no TLS
+PyYAML>=6,<7
+requests>=2.32,<3
