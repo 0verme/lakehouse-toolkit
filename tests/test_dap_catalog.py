@@ -206,6 +206,12 @@ class DisposableCatalogTests(unittest.TestCase):
             os.environ, PGHOSTADDR="127.0.0.2", PGCLIENTENCODING="SQL_ASCII"
         ):
             source, assets = self.payload("postgresql")
+            self.assertEqual(
+                cli.build_payload(
+                    source, cli.scan_rows({**source, "host": "localhost"})
+                )["assets"],
+                assets,
+            )
         self.assertEqual(
             [a["name"] for a in assets], ["demo_pg_daily", "demo_pg_orders"]
         )

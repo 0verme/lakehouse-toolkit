@@ -13,5 +13,6 @@ CREATE TABLE demo_retail.demo_my_channels (
   code varchar(16) NOT NULL UNIQUE COMMENT '渠道代码',
   title varchar(80) NULL
 ) COMMENT '销售渠道维表（MySQL）';
-GRANT REFERENCES ON demo_retail.* TO 'demo_catalog'@'%';
+-- Escape '_' under MySQL default partial_revokes=OFF, so the grant is exact.
+GRANT REFERENCES ON `demo\_retail`.* TO 'demo_catalog'@'%';
 GRANT REFERENCES (refund_id) ON demo_retail.demo_my_refunds TO 'demo_partial'@'%';

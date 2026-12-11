@@ -155,14 +155,19 @@ def scan_rows(source):
         if postgres:
             from shared.db.postgres import connect_postgres
 
+            profile, hostaddr = source, ""
+            if not source["tls"]:
+                hostaddr = source["host"]
+                if hostaddr == "localhost":
+                    # Pin both candidates; do not resolve another address via libpq defaults.
+                    profile = {**source, "host": "localhost,localhost"}
+                    hostaddr = "127.0.0.1,::1"
             conn = connect_postgres(
-                source,
+                profile,
                 connect_timeout=TIMEOUT[0],
                 options="-c default_transaction_read_only=on -c statement_timeout=30000 -c search_path=pg_catalog",
                 gssencmode="disable",
-                hostaddr=""
-                if source["tls"]
-                else ("127.0.0.1" if source["host"] == "localhost" else source["host"]),
+                hostaddr=hostaddr,
                 client_encoding="UTF8",
                 sslmode="verify-full" if source["tls"] else "disable",
                 **(

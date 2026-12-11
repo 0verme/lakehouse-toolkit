@@ -34,7 +34,7 @@ python -m tools.integrations.sync_dap_catalog --config configs/dap-catalog.local
 | 源库 | 最小授权与可见性 | 覆盖 |
 | --- | --- | --- |
 | PostgreSQL | 专用 LOGIN、目标库 `CONNECT`、选定 schema 的 `USAGE` 和默认 catalog 读权限；不授予业务表 `SELECT`。检查 `PUBLIC` 与继承权限，尤其是 `public` schema。Catalog 自身可能暴露跨 schema 的元数据，本工具额外强制配置 scope 和 schema `USAGE`，不把该检查当成数据库保密机制。 | 普通表、分区表、视图、物化视图、外部表；使用 `format_type`，识别真实主键（不含 INCLUDE 列）和分区父表的直接分区键列；不推断分区表达式。 |
-| MySQL | `schemas` 必须仅包含 `database`。必须给专用账号直接授予目标 schema 级 `REFERENCES`（例如 `GRANT REFERENCES ON demo_retail.* TO ...`），不授予业务查询或建表权限。采集时核验该授权；拒绝仅继承角色权限、表级或列级授权的配置，防止权限裁剪导致 DAP 把不可见字段误当成已删除。 | 普通表、可见视图；使用 `COLUMN_TYPE`，识别显式主键（不把 UNIQUE 当主键）。不推断分区表达式/键，不采集视图定义或 `VIEW` 占位注释。 |
+| MySQL | `schemas` 必须仅包含 `database`。必须给专用账号直接授予目标 schema 级 `REFERENCES`（MySQL 默认 `partial_revokes=OFF` 时，使用如 ``GRANT REFERENCES ON `demo\_retail`.* TO ...`` 的精确授权；`ON` 时用字面库名），不授予业务查询或建表权限。采集时核验该授权；拒绝仅继承角色权限、表级或列级授权的配置，防止权限裁剪导致 DAP 把不可见字段误当成已删除。 | 普通表、可见视图；使用 `COLUMN_TYPE`，识别显式主键（不把 UNIQUE 当主键）。不推断分区表达式/键，不采集视图定义或 `VIEW` 占位注释。 |
 
 仅执行固定、参数化的系统目录读取（MySQL 显式开启只读事务，PostgreSQL 连接默认只读），不查询任何业务表、视图或外部表的行，也不执行采样、统计、DDL 或自定义查询。两者都保留 schema、表和字段名、可用注释、类型、可空性、序号和主键；DAP 可能规范化类型显示（例如 `DECIMAL` → `NUMERIC`）。系统 schema 不可选，缺失/不可见的 schema 或整个范围无可见关系时停止。扫描范围不构成缺失表的删除证据；对已采集的表，完整字段清单由 DAP 按既有契约合并。没有单独的 schema 资产，不采集完整 DDL、列默认值、所有者、业务语义或血缘。
 

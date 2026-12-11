@@ -29,7 +29,9 @@ ORDER BY n.nspname, c.relname, a.attnum
 """
 
 # COLUMN_KEY='PRI' can also denote a NOT NULL unique index on a table with no
-# explicit primary key. Match the actual PRIMARY constraint instead.
+# explicit primary key. Match the actual PRIMARY constraint instead. Accept
+# only an exact direct schema grant; with partial_revokes=OFF MySQL stores
+# escaped wildcard characters in that grant's schema name.
 MYSQL = """
 SELECT s.SCHEMA_NAME, t.TABLE_NAME,
        CASE t.TABLE_TYPE WHEN 'BASE TABLE' THEN 'table' WHEN 'VIEW' THEN 'view' END,
@@ -50,7 +52,10 @@ LEFT JOIN information_schema.KEY_COLUMN_USAGE AS k
 WHERE s.SCHEMA_NAME = %s AND BINARY s.SCHEMA_NAME = BINARY %s
   AND EXISTS (
       SELECT 1 FROM information_schema.SCHEMA_PRIVILEGES AS sp
-      WHERE BINARY sp.TABLE_SCHEMA = BINARY s.SCHEMA_NAME
+      WHERE BINARY sp.TABLE_SCHEMA = BINARY CASE WHEN @@GLOBAL.partial_revokes
+          THEN s.SCHEMA_NAME
+          ELSE REPLACE(REPLACE(REPLACE(s.SCHEMA_NAME, CHAR(92), CONCAT(CHAR(92), CHAR(92))),
+                       '_', CONCAT(CHAR(92), '_')), CHAR(37), CONCAT(CHAR(92), CHAR(37))) END
         AND sp.PRIVILEGE_TYPE = 'REFERENCES'
         AND BINARY sp.GRANTEE = BINARY CONCAT(
             QUOTE(LEFT(CURRENT_USER(), CHAR_LENGTH(CURRENT_USER())
